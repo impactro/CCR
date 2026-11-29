@@ -30,7 +30,7 @@ def main(argv=None):
             command.add_argument('--refresh',action='store_true')
             command.add_argument('--png',action='store_true')
         if name=='render-map':
-            command.add_argument('--data',type=Path,required=True,help='JSON with title, values [{code,value}], optional points [{latitude,longitude,label}].')
+            command.add_argument('--data',type=Path,required=True,help='JSON with title, values, points and optional bounds [west,south,east,north].')
             command.add_argument('--output',type=Path,required=True)
     args=parser.parse_args(argv)
     try:
@@ -61,9 +61,19 @@ def main(argv=None):
             if target.exists() or target.suffix.lower() not in ('.png','.svg'):raise ValueError('Informe saída SVG/PNG nova, sem sobrescrever arquivo.')
             if source.stat().st_size>5_000_000:raise ValueError('Dados de sobreposição excedem limite5MB.')
             spec=json.loads(source.read_text('utf8'))
-            if set(spec)-{'title','values','points'}:raise ValueError('Campos de render não suportados.')
+            if set(spec)-{'title','values','points','bounds','numberPoints'}:raise ValueError('Campos de render não suportados.')
+            bounds=spec.get('bounds')
+            if bounds is not None and (
+                not isinstance(bounds,list) or len(bounds)!=4
+                or any(type(v) not in (int,float) or not math.isfinite(v) for v in bounds)
+                or not (-180<=bounds[0]<bounds[2]<=180 and -85<=bounds[1]<bounds[3]<=85)
+            ):
+                raise ValueError('Recorte inválido. Use [oeste,sul,leste,norte] em graus.')
             values=spec.get('values',[]);points=spec.get('points',[])
             if not isinstance(values,list) or not isinstance(points,list) or len(values)>6000 or len(points)>5000:raise ValueError('Sobreposições inválidas/excedem limite.')
+            number_points=spec.get('numberPoints',False)
+            if type(number_points) is not bool or (number_points and len(points)>100):
+                raise ValueError('A numeração exige um booleano e aceita até 100 pontos.')
             base=cache.ensure(args.key);known={r['code'] for r in base['data']['regions']};numbers={}
             for item in values:
                 code=str(item['code']);value=item['value']
@@ -73,7 +83,7 @@ def main(argv=None):
                 for field,bound in (('latitude',90),('longitude',180)):
                     value=point[field]
                     if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or abs(value)>bound:raise ValueError('GPS de sobreposição inválido.')
-            svg,_=render_svg(str(spec.get('title') or base['data']['title']),base['data']['regions'],values=numbers,points=points,country_crop=args.key.startswith('country-'),attribution=base['data']['attribution'])
+            svg,_=render_svg(str(spec.get('title') or base['data']['title']),base['data']['regions'],values=numbers,points=points,country_crop=args.key.startswith('country-'),attribution=base['data']['attribution'],bounds=bounds,number_points=number_points)
             target.parent.mkdir(parents=True,exist_ok=True)
             if target.suffix.lower()=='.svg':target.write_text(svg,encoding='utf8',newline='\n')
             else:

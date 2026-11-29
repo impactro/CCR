@@ -80,6 +80,35 @@ class RecipesTest(unittest.TestCase):
         recipe=json.loads((Path(__file__).resolve().parents[1]/'python/ccr/recipes/geography.json').read_text('utf8'))
         self.assertEqual(recipe['cache']['expiration'],'explicit-refresh-only')
 
+    def test_bounds_frame_gps_and_render_only_nearby_boundaries(self):
+        import xml.etree.ElementTree as ET
+
+        source=self.root/'temp/map.json';source.parent.mkdir()
+        source.write_text(json.dumps({'bounds':[.2,.2,.8,.8],
+                                      'points':[{'latitude':.5,'longitude':.5}]}),encoding='utf-8')
+        output=io.StringIO()
+        with redirect_stdout(output):
+            code=main(['render-map','--agent-root',str(self.root),'--key','state-SP',
+                       '--data','temp/map.json','--output','outputs/map.svg'])
+        self.assertEqual(code,0,output.getvalue())
+        svg=ET.parse(self.root/'outputs/map.svg')
+        self.assertEqual([e.get('data-region') for e in svg.iter() if e.get('data-region')],['3500001'])
+        point,=[e for e in svg.iter() if e.tag.endswith('}circle')]
+        self.assertAlmostEqual(float(point.get('cx')),600,delta=1)
+        self.assertAlmostEqual(float(point.get('cy')),425,delta=1)
+
+    def test_numbered_points_remain_distinct_at_the_same_coordinate(self):
+        import xml.etree.ElementTree as ET
+        from ccr.drawing import render_svg
+
+        data=self.cache.ensure('state-SP')['data']
+        points=[{'latitude':.5,'longitude':.5,'label':'Cliente privado'} for _ in range(10)]
+        svg,_=render_svg('Pontos',data['regions'],points=points,bounds=[.2,.2,.8,.8],number_points=True)
+        labels=[e for e in ET.fromstring(svg).iter() if e.get('data-point-number')]
+        self.assertEqual([e.text for e in labels],[str(i) for i in range(1,11)])
+        self.assertEqual(len({(e.get('x'),e.get('y')) for e in labels}),10)
+        self.assertNotIn('Cliente privado',svg)
+
     def test_drawing_upgrade_reuses_valid_vectors_offline_without_redownloading_sources(self):
         first=self.cache.ensure('state-SP');manifest=Path(first['svg']).with_name('manifest.json')
         old=json.loads(manifest.read_bytes());old.pop('drawingVersion');manifest.write_text(json.dumps(old),encoding='utf8')

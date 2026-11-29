@@ -87,6 +87,15 @@ e cobertura pertencem à resposta. PNG usa o extra `png`/PyMuPDF já instalado,
 sem instalar dependência durante o uso. No checkout, o mesmo comando está em
 `python tools/manage-geography.py ...`.
 
+`bounds: [oeste, sul, leste, norte]` permite enquadrar a sobreposição em graus
+sem mudar a base pública. Use longitudes de −180 a 180 e latitudes de −85 a 85,
+em ordem crescente. O chamador seleciona os pontos, inclusive quando o recorte
+vem de uma busca por raio. `state-SP` usa a malha municipal real do IBGE.
+
+`numberPoints: true` identifica até 100 marcadores pela ordem de `points`,
+começando em 1. Marcadores coincidentes recebem uma linha até a coordenada
+original. O chamador pode exibir a legenda textual na própria conversa.
+
 ## Fronteiras e fontes
 
 Mundo/continentes desenham países; Brasil desenha UFs; UF desenha municípios;
