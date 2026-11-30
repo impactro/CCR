@@ -39,15 +39,44 @@ export function messageDetails(metrics){
 }
 
 /** Local presentation listeners; no clipboard, network or transport effects. */
-export function bindConversationInteractions(root,{signal}={}){
- const controller=new root.ownerDocument.defaultView.AbortController();
- const dispose=()=>{controller.abort();signal?.removeEventListener('abort',dispose);};
+export function bindConversationInteractions(root,{signal,actionsBoundary=()=>root}={}){
+ const owner=root.ownerDocument,win=owner.defaultView;
+ const controller=new win.AbortController(),options={signal:controller.signal};
+ let floating;
+ function close(restore=false){
+  if(!floating)return;
+  const {toggle,menu}=floating;floating=null;
+  if(menu.isConnected)menu.hidePopover?.();
+  menu.removeAttribute('data-open');menu.removeAttribute('style');
+  toggle.setAttribute('aria-expanded','false');
+  if(restore&&toggle.isConnected)toggle.focus({preventScroll:true});
+ }
+ function place(){
+  if(!floating)return;
+  const {toggle,menu}=floating,area=actionsBoundary(toggle);
+  if(!area||!root.contains(toggle)||!root.contains(menu)){close();return;}
+  const boundary=area.getBoundingClientRect(),anchor=toggle.getBoundingClientRect(),viewport=win.visualViewport;
+  const left=Math.max(boundary.left,viewport?.offsetLeft??0)+6;
+  const top=Math.max(boundary.top,viewport?.offsetTop??0)+6;
+  const right=Math.min(boundary.left+area.clientLeft+area.clientWidth,(viewport?.offsetLeft??0)+(viewport?.width??win.innerWidth))-6;
+  const bottom=Math.min(boundary.top+area.clientTop+area.clientHeight,(viewport?.offsetTop??0)+(viewport?.height??win.innerHeight))-6;
+  if(right<=left||bottom<=top||anchor.bottom<top||anchor.top>bottom){close();return;}
+  menu.style.maxWidth=`${right-left}px`;
+  menu.style.maxHeight=`${bottom-top}px`;
+  const {width,height}=menu.getBoundingClientRect();
+  const below=anchor.bottom+5,above=anchor.top-height-5;
+  const y=below+height<=bottom||above<top?below:above;
+  menu.style.left=`${Math.max(left,Math.min(anchor.right-width,right-width))}px`;
+  menu.style.top=`${Math.max(top,Math.min(y,bottom-height))}px`;
+ }
+ const dispose=()=>{close();controller.abort();signal?.removeEventListener('abort',dispose);};
  if(signal?.aborted){dispose();return dispose;}
  signal?.addEventListener('abort',dispose,{once:true});
  const insight=event=>event.target?.closest?.('.chat-message-insights');
  root.addEventListener('keydown',event=>{const node=insight(event);
   if(event.key==='Escape'&&node&&root.contains(node)){node.dataset.detailsDismissed='true';event.stopPropagation();}
   if(event.key==='Escape'){
+   if(floating){close(true);event.stopPropagation();return;}
    const content=event.target?.closest?.('.chat-message-content');
    const toggle=content?.querySelector('.chat-actions-toggle[aria-expanded="true"]');
    if(toggle&&root.contains(toggle)){toggle.setAttribute('aria-expanded','false');toggle.focus();event.stopPropagation();}
@@ -55,8 +84,26 @@ export function bindConversationInteractions(root,{signal}={}){
  },{signal:controller.signal});
  root.addEventListener('click',event=>{
   const toggle=event.target?.closest?.('.chat-actions-toggle');
-  if(toggle&&root.contains(toggle))toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
+  if(toggle?.hasAttribute('data-ccr-floating-toggle')&&root.contains(toggle)){
+   const current=floating?.toggle===toggle;
+   close();if(current)return;
+   const menu=toggle.nextElementSibling;if(!menu?.hasAttribute('data-ccr-floating-menu'))return;
+   floating={toggle,menu};toggle.setAttribute('aria-expanded','true');
+   menu.setAttribute('data-open','');menu.showPopover?.();place();
+   if(floating)menu.querySelector('button:not(:disabled),a[href]')?.focus({preventScroll:true});
+  }else if(toggle&&root.contains(toggle))toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
+  else if(floating&&floating.menu.contains(event.target)&&event.target.closest('button,a[href]'))close(true);
  },{signal:controller.signal});
+ owner.addEventListener('pointerdown',event=>{
+  if(floating&&!event.composedPath().some(node=>node===floating.menu||node===floating.toggle))close();
+ },options);
+ root.addEventListener('scroll',place,{...options,capture:true});
+ win.addEventListener('resize',place,options);
+ win.visualViewport?.addEventListener('resize',place,options);
+ win.visualViewport?.addEventListener('scroll',place,options);
+ const observer=new win.MutationObserver(()=>{if(floating&&(!root.contains(floating.toggle)||!root.contains(floating.menu)))close();});
+ observer.observe(root,{childList:true,subtree:true});
+ controller.signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
  for(const type of ['focusout','pointerout'])root.addEventListener(type,event=>{
   const node=insight(event);if(node&&!node.contains(event.relatedTarget))delete node.dataset.detailsDismissed;
  },{signal:controller.signal});
@@ -79,7 +126,7 @@ export function renderChatMessage(message,{
  previousMessage,author={},layout='private',showAuthor=layout==='group',
  showIncomingAvatar=showAuthor,showOutgoingAvatar=false,automated=false,
  avatarMarkup='',bodyMarkup='',actionsMarkup='',beforeBodyMarkup='',deliveryMarkup='',
- reactions=[],escape=escapeText,timeZone,locale='pt-BR',contextualActions=false,metrics=null,detailsPlacement='indicator'
+ reactions=[],escape=escapeText,timeZone,locale='pt-BR',contextualActions=false,floatingActions=false,metrics=null,detailsPlacement='indicator'
 }={}){
  const outgoing=message.direction==='outgoing',group=layout==='group';
  const {date,continuation}=sequenceFor(message,previousMessage,{timeZone,locale});
@@ -95,14 +142,15 @@ export function renderChatMessage(message,{
  const bubble=`<article class="bubble ${group?'group-bubble':'private-message'} ${outgoing?'out':''} ${automated?'agent-message':''}" data-message-id="${escape(message.messageId)}" data-message-from-me="${outgoing?'true':'false'}">${authorHtml}${beforeBodyMarkup}<div class="message-body">${bodyMarkup}</div>${reactionsHtml}</article>`;
  const metadata=`<div class="message-time"><span class="message-time-line">${timeMarkup}${outgoing?deliveryMarkup:''}</span>${message.edited?'<small class="message-edited">editada</small>':''}</div>`;
  const day=date?`<div class="message-day" role="separator" aria-label="${escape(date)}"><strong>${escape(date)}</strong></div>`:'';
- const actions=actionsMarkup?`<div class="message-actions">${actionsMarkup}</div>`:'';
+ const floating=contextualActions&&floatingActions;
+ const actions=actionsMarkup?`<div class="message-actions"${floating?' data-ccr-floating-menu popover="manual" role="group" aria-label="Ações da mensagem"':''}>${actionsMarkup}</div>`:'';
  const avatar=!continuation&&(outgoing?showOutgoingAvatar:showIncomingAvatar)?avatarMarkup:'';
  const insights=details&&!timeDetails?`<span class="chat-message-insights" tabindex="0" role="note" aria-label="${escape(details)}"><span aria-hidden="true">ⓘ</span><span class="chat-message-tooltip" role="tooltip">${escape(details)}</span></span>`:'';
- const toggle=actions?'<button type="button" class="chat-actions-toggle" aria-label="Ações da mensagem" aria-expanded="false">⋯</button>':'';
- const contextual=`<div class="chat-message-content"${actions?' tabindex="0"':''}>${bubble}${toggle}${actions}${insights}</div>`;
+ const toggle=actions?`<button type="button" class="chat-actions-toggle"${floating?' data-ccr-floating-toggle':''} aria-label="Ações da mensagem" aria-expanded="false">⋯</button>`:'';
+ const contextual=`<div class="chat-message-content"${actions&&!floating?' tabindex="0"':''}>${bubble}${toggle}${actions}${insights}</div>`;
  const content=contextualActions?(outgoing?`${contextual}${metadata}${avatar}`:`<div class="message-leading">${avatar}${metadata}</div>${contextual}`):
   outgoing?`${bubble}${actions}${metadata}${avatar}${insights}`:`<div class="message-leading">${avatar}${metadata}</div>${bubble}${actions}${insights}`;
- return `${day}<div class="message-row chat-message-row ${contextualActions?'chat-contextual-actions ':''}${group?'group-message-row':'private-message-row'} ${outgoing?'out':'in'} ${continuation?'continuation':''} ${totals.length?'has-reactions':''} ${actions?'has-actions':''}" data-message-row="${escape(message.messageId)}:${outgoing?'out':'in'}">${content}</div>`;
+ return `${day}<div class="message-row chat-message-row ${contextualActions?'chat-contextual-actions ':''}${floating?'chat-floating-actions ':''}${group?'group-message-row':'private-message-row'} ${outgoing?'out':'in'} ${continuation?'continuation':''} ${totals.length?'has-reactions':''} ${actions?'has-actions':''}" data-message-row="${escape(message.messageId)}:${outgoing?'out':'in'}">${content}</div>`;
 }
 
 /** replyTo {conversationId,messageId,authorId,preview:{text}} is resolved by

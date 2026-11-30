@@ -45,6 +45,12 @@
  .chat-contextual-actions .chat-actions-toggle[aria-expanded=true]+.message-actions{display:flex}
 }
 @media(prefers-reduced-motion:reduce){.chat-contextual-actions *,.chat-history-controls *{scroll-behavior:auto;transition:none;animation:none}}
+.chat-contextual-actions.chat-floating-actions.has-actions .chat-message-content{max-width:min(85%,calc(100% - 3rem))}
+.chat-contextual-actions.chat-floating-actions.has-actions .chat-message-content>.bubble{padding-inline-end:2.2rem}
+.chat-contextual-actions.chat-floating-actions .chat-message-content>[data-ccr-floating-toggle]{position:absolute;display:grid;place-items:center;inset-block-start:.2rem;inset-inline-end:.2rem;width:1.85rem;height:1.85rem;min-width:0;min-height:0;padding:0;border:0;border-radius:.45rem;background:var(--ca-ui-surface,#fff);color:var(--ca-ui-text,#20252b);cursor:pointer;font:inherit;line-height:1;z-index:1}
+.chat-contextual-actions.chat-floating-actions .chat-message-content>[data-ccr-floating-menu]{display:none;position:fixed;inset:auto;margin:0;padding:6px;width:max-content;max-width:15rem;max-height:60vh;overflow:auto;box-sizing:border-box;box-shadow:0 .2rem .8rem #0003;z-index:20}
+.chat-contextual-actions.chat-floating-actions .chat-message-content>[data-ccr-floating-menu][data-open]{display:flex;visibility:visible;opacity:1;pointer-events:auto}
+.chat-contextual-actions.chat-floating-actions [data-ccr-floating-menu]::before{content:none}
 .chat-position{max-width:360px;display:grid;gap:.4rem;padding:.4rem}
 .chat-position a{color:inherit;text-decoration:none;display:grid;gap:.3rem}
 .chat-position svg{display:block;width:100%;height:auto}

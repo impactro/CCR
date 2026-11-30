@@ -97,6 +97,24 @@ test('touch action toggle and metadata Escape are local, keyboard accessible and
  dispose();dispose();toggle.click();assert.equal(toggle.getAttribute('aria-expanded'),'false');
 });
 
+test('floating actions stay within the history and flip above a bottom-edge anchor',()=>{
+ const node=doc(`<main>${renderChatMessage(first,{...options,contextualActions:true,floatingActions:true,actionsMarkup:'<button>Copiar</button>'})}</main>`);
+ const history=node.querySelector('main'),toggle=node.querySelector('[data-ccr-floating-toggle]');
+ const menu=node.querySelector('[data-ccr-floating-menu]');
+ Object.defineProperties(history,{clientWidth:{value:280},clientHeight:{value:200}});
+ history.getBoundingClientRect=()=>({left:100,top:60});
+ toggle.getBoundingClientRect=()=>({top:231,bottom:254,right:134});
+ menu.getBoundingClientRect=()=>({width:120,height:44});
+ const dispose=bindConversationInteractions(history);
+ toggle.click();
+ assert.equal(toggle.getAttribute('aria-expanded'),'true');
+ assert.equal(menu.style.left,'106px');assert.equal(menu.style.top,'182px');
+ assert.equal(node.activeElement,menu.querySelector('button'));
+ menu.querySelector('button').dispatchEvent(new node.defaultView.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+ assert.equal(menu.hasAttribute('data-open'),false);assert.equal(node.activeElement,toggle);
+ dispose();node.defaultView.close();
+});
+
 test('plain text contextual actions have a desktop keyboard entry without adding empty tab stops',()=>{
  const node=doc(renderChatMessage(first,{...options,contextualActions:true,actionsMarkup:'<button>Copiar</button>'}));
  const content=node.querySelector('.chat-message-content');
