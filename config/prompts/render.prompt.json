@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "id": "ccr.render",
-  "version": "26.11.12a",
-  "packageVersion": "26.11.12-a",
+  "version": "26.11.22a0",
+  "packageVersion": "26.11.22-a0",
   "renderer": {
     "name": "CCR",
     "version": 1

@@ -1,3 +1,8 @@
+## 08/12/2026 — Versão coerente do pacote e prompt
+
+Metadados npm, lock, release e prompt alinhados à versão CES26.11.22a0
+já declarada pelo pacote Python e proveniência. Sem alteração da renderização.
+
 ## 2026-11-12 — Markdown sem espaçamento herdado do host
 
 ## 26.11.22a0 — Instruções de skills enxutas
