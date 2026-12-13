@@ -92,6 +92,15 @@ sem mudar a base pública. Use longitudes de −180 a 180 e latitudes de −85 a
 em ordem crescente. O chamador seleciona os pontos, inclusive quando o recorte
 vem de uma busca por raio. `state-SP` usa a malha municipal real do IBGE.
 
+Aplicar `bounds` não exibe automaticamente o nome de todo território.
+Sobreposições quantitativas rotulam somente regiões presentes em `values`,
+em ordem de valor, área e código: nome, sigla válida curta, ou nenhum texto se não
+caber no tamanho da exportação. `labelMode: "none"` suprime rótulos de área,
+sem mudar cores, marcadores ou dados. `regionLegend` devolve todos os valores
+solicitados com código, nome e `labelVisible`, inclusive fora da janela.
+No interativo, usar a tabela e os detalhes acessíveis do território, em vez
+de preencher toda a tela com rótulos.
+
 `numberPoints: true` identifica até 100 marcadores pela ordem de `points`,
 começando em 1. Marcadores coincidentes recebem uma linha até a coordenada
 original. O chamador pode exibir a legenda textual na própria conversa.

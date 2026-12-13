@@ -22,6 +22,12 @@ não transforma automaticamente o pedido em mapa de calor.
    cobertura, sem localização, zero/nulo e critérios de agrupamento.
 4. Escolher menor recorte que explica a distribuição: mundo → continente →
    país → Brasil/UF → município → bairro. Solicitação explícita prevalece.
+   Para presença comercial mundial, se o catálogo aceitar `bounds`, experimente
+   `[-180,-57,180,75]`; preserve mundo completo quando pedido e use receitas
+   regionais ou janelas separadas quando forem mais úteis. O quadro não muda
+   a população da consulta. Com lista fornecida, use primeiro país/UF/município
+   ou coordenadas autorizadas; endereço sem GPS não vira ponto exato nem deve
+   ser enviado a um geocodificador não autorizado.
 
 ## Receita, cache e fronteiras
 
@@ -68,9 +74,13 @@ do workspace autorizado, separado do cache de bases.
 python -s -m ccr render-map --agent-root . --key state-SP --data temp/valores.json --output outputs/AAAA-MM/mapa-clientes.png
 ```
 
-Use legenda, título, fonte, período/critério quando disponível, unidade e
-cobertura. Visualizar o resultado: enquadramento, fronteiras, corte, rótulos,
-valores e legibilidade. Base vazia não é mapa de clientes concluído.
+No exportador compatível, `bounds` são graus na ordem oeste, sul, leste, norte.
+O CCR tenta nome, depois sigla oficial curta e omite o rótulo que colidir.
+`labelMode: "none"` limpa todo rótulo de área. Use `regionLegend` com nome e
+valor para acompanhar a imagem; `labelVisible` não altera a contagem. Com
+GPS denso, prefira `numberPoints` e legenda numerada. Confira a leitura no
+tamanho final da entrega, título, fronteiras, fonte, período, unidade e
+cobertura. Base vazia não é mapa de clientes concluído.
 No CAW/CWH/CCI, usar render geográfico CCR e tabela acessível. No CAX/WhatsApp,
 gerar PNG real por tool disponível, validar/registrar artefato e só então
 entregar pelo transporte autorizado; não responder apenas JSON/HTML ou alegar

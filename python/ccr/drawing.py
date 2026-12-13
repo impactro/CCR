@@ -46,7 +46,34 @@ def numbered_markers(positions):
     return guides + labels
 
 
-def render_svg(title, features, cities=(), *, country_crop=False, region_labels=False, values=None, points=(), attribution='', bounds=None, number_points=False):
+def place_region_labels(candidates, occupied=(), *, bottom=706, limit=32):
+    """Deterministic label placement in final SVG pixels, not geographic degrees."""
+    used = list(occupied)
+    placed = []
+    for code, name, short, x, y, _, _ in sorted(candidates, key=lambda c: (-c[5], -c[6], c[0])):
+        if len(placed) == limit:
+            break
+        for label in dict.fromkeys((name, short)):
+            if not label:
+                continue
+            # Conservative advance for 13px monospace, with extra space for wide glyphs
+            # and font substitution during PDF/PNG rasterization.
+            cells = sum(2 if unicodedata.east_asian_width(ch) in ('W', 'F') else 1
+                        for ch in label if not unicodedata.combining(ch))
+            half = cells * 4.7 + 5
+            box = (x - half, y - 17, x + half, y + 6)
+            if box[0] < 31 or box[1] < 77 or box[2] > 1169 or box[3] > bottom:
+                continue
+            if any(box[0] < right and box[2] > left and box[1] < lower and box[3] > upper
+                   for left, upper, right, lower in used):
+                continue
+            used.append(box)
+            placed.append((code, label, x, y, box))
+            break
+    return placed
+
+
+def render_svg(title, features, cities=(), *, country_crop=False, region_labels=False, values=None, points=(), attribution='', bounds=None, number_points=False, label_mode='auto'):
     values = values or {}
     maximum = max(values.values(), default=0)
     if bounds is not None:
@@ -85,16 +112,30 @@ def render_svg(title, features, cities=(), *, country_crop=False, region_labels=
         fill = f'rgb({int(225-190*ratio)},{int(239-105*ratio)},{int(235-90*ratio)})' if code in values else '#e5eee9'
         label = feature['name'] + (': ' + str(values[code]) if code in values else '')
         body.append(f'<path data-region="{escape(code)}" d="{"".join(commands)}" fill="{fill}" stroke="#657f85" stroke-width=".8" fill-rule="evenodd"><title>{escape(label)}</title></path>')
-        if code in values and len(values)<=12:
-            x,y=point(feature['longitude'],feature['latitude'])
-            body.append(f'<text x="{x:.2f}" y="{y:.2f}" text-anchor="middle" font-size="13" font-weight="bold" fill="#173247">{escape(label)}</text>')
-        if region_labels:
+        in_window = bounds is None or (west <= feature['longitude'] <= east and south <= feature['latitude'] <= north)
+        if in_window and label_mode != 'none' and (code in values or (region_labels and not values and not points)):
             x, y = point(feature['longitude'], feature['latitude'])
-            body.append(f'<text x="{x:.2f}" y="{y:.2f}" text-anchor="middle" font-size="12" fill="#173247">{escape(str(feature.get("uf") or code))}</text>')
-        if bounds is not None and west <= feature['longitude'] <= east and south <= feature['latitude'] <= north:
-            x, y = point(feature['longitude'], feature['latitude'])
-            map_labels.append(f'<text x="{x:.2f}" y="{y:.2f}" text-anchor="middle" font-size="13" fill="#36545b">{escape(feature["name"])}</text>')
-    body.extend(map_labels)
+            short = str(feature.get('uf') or code)
+            if not re.fullmatch(r'[A-Z]{2,3}', short):
+                short = ''
+            name = label if code in values and len(values) <= 12 else feature['name'] if code in values else short
+            region_size = max(area(polygon[0]) for polygon in geometry)
+            map_labels.append((code, name, short, x, y, values.get(code, 0), region_size))
+    occupied = []
+    for feature in cities:
+        x, y = point(feature['longitude'], feature['latitude'])
+        occupied.append((x-6, y-6, x+6, y+6))
+    for item in points:
+        x, y = point(item['longitude'], item['latitude'])
+        occupied.append((x-8, y-8, x+8, y+8))
+    # Numbered GPS maps already carry their own visible identifiers; keep their
+    # reserved callout space free and leave territory names in the legend.
+    visible = [] if number_points and points else place_region_labels(map_labels, occupied)
+    for code, label, x, y, (left, upper, right, lower) in visible:
+        body.append(f'<rect x="{left:.2f}" y="{upper+2:.2f}" width="{right-left:.2f}" '
+                    f'height="{lower-upper-4:.2f}" fill="#f1f6f8" fill-opacity=".90"/>')
+        body.append(f'<text data-region-label="{escape(code)}" x="{x:.2f}" y="{y:.2f}" text-anchor="middle" '
+                    f'font-family="monospace" font-size="13" font-weight="bold" fill="#102b3b">{escape(label)}</text>')
     for city in cities:
         x, y = point(city['longitude'], city['latitude'])
         body.append(f'<circle data-ibge="{city["ibge_code"]}" cx="{x:.3f}" cy="{y:.3f}" r="2" fill="#007c91"><title>{escape(city["name"])}/{city["state"]} · IBGE {city["ibge_code"]}</title></circle>')
@@ -122,4 +163,5 @@ def render_svg(title, features, cities=(), *, country_crop=False, region_labels=
            f'<text x="24" y="778" font-family="sans-serif" font-size="12" fill="#36545b">{escape(note)}</text>'
            f'<text x="24" y="795" font-family="sans-serif" font-size="10" fill="#36545b">{escape(str(attribution)[:180])}</text></svg>\n')
     return svg, {'projection': 'Mercator-clamped-85', 'scale': scale, 'offsetX': ox, 'offsetY': oy,
-                 'viewBox': [0, 0, 1200, 800], 'crop': 'bounds' if bounds is not None else 'principal' if country_crop else 'all'}
+                 'viewBox': [0, 0, 1200, 800], 'crop': 'bounds' if bounds is not None else 'principal' if country_crop else 'all',
+                 'visibleRegionLabels': [code for code, *_ in visible]}

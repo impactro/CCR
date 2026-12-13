@@ -109,6 +109,40 @@ class RecipesTest(unittest.TestCase):
         self.assertEqual(len({(e.get('x'),e.get('y')) for e in labels}),10)
         self.assertNotIn('Cliente privado',svg)
 
+    def test_quantified_bounds_use_name_then_code_then_legend_without_collision(self):
+        import xml.etree.ElementTree as ET
+        from ccr.drawing import render_svg
+
+        def territory(code,name,lon):
+            return dict(code=code,name=name,longitude=lon,latitude=.5,geometry=polygon())
+
+        data = [territory('AAA','Nome prioritário',1),territory('BBB','Outro nome muito comprido',1.45),
+                territory('CCC','Coincidente',1),territory('DDD','Sem dado',.2)]
+        values = {'AAA':99,'BBB':45,'CCC':1}
+        svg,meta=render_svg('Teste comercial',data,values=values,bounds=[0,-.5,4,1.5])
+        labels={e.get('data-region-label'):e.text for e in ET.fromstring(svg).iter() if e.get('data-region-label')}
+        self.assertEqual(labels,{'AAA':'Nome prioritário: 99','BBB':'BBB'})
+        self.assertEqual(meta['visibleRegionLabels'],['AAA','BBB'])
+        self.assertIn('Coincidente: 1',svg)
+        self.assertIn('data-region="DDD"',svg)
+        none,_=render_svg('Só polígonos',data,values=values,bounds=[0,-.5,4,1.5],label_mode='none')
+        self.assertNotIn('data-region-label',none)
+        self.assertIn('Coincidente: 1',none)
+
+    def test_cli_legend_preserves_values_for_hidden_and_out_of_bounds_regions(self):
+        src=self.root/'temp/spec.json';src.parent.mkdir()
+        src.write_text(json.dumps({'labelMode':'none','bounds':[.2,.2,.8,.8],
+                                   'values':[{'code':'3500001','value':7},{'code':'3500002','value':3}]}))
+        output=io.StringIO()
+        with redirect_stdout(output):
+            rc=main(['render-map','--agent-root',str(self.root),'--key','state-SP',
+                     '--data','temp/spec.json','--output','outputs/legenda.svg'])
+        self.assertEqual(rc,0,output.getvalue())
+        result=json.loads(output.getvalue())['result']
+        self.assertEqual([(row['code'],row['value'],row['labelVisible']) for row in result['regionLegend']],
+                         [('3500001',7,False),('3500002',3,False)])
+        self.assertNotIn('data-region-label',(self.root/'outputs/legenda.svg').read_text('utf8'))
+
     def test_drawing_upgrade_reuses_valid_vectors_offline_without_redownloading_sources(self):
         first=self.cache.ensure('state-SP');manifest=Path(first['svg']).with_name('manifest.json')
         old=json.loads(manifest.read_bytes());old.pop('drawingVersion');manifest.write_text(json.dumps(old),encoding='utf8')

@@ -21,7 +21,7 @@ from .drawing import normalize, render_svg
 from .geometry import center, rounded, simplified_geometry
 
 REVISION = 'polygon-recipes-1'
-DRAWING_VERSION = 2
+DRAWING_VERSION = 3
 MAX_BYTES = 24_000_000
 IBGE = 'https://servicodados.ibge.gov.br/api/'
 WORLD = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/9380cca83db5f9aef52d5e762765100745f84b27/geojson/ne_50m_admin_0_countries.geojson'

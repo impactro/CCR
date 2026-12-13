@@ -30,7 +30,7 @@ def main(argv=None):
             command.add_argument('--refresh',action='store_true')
             command.add_argument('--png',action='store_true')
         if name=='render-map':
-            command.add_argument('--data',type=Path,required=True,help='JSON with title, values, points and optional bounds [west,south,east,north].')
+            command.add_argument('--data',type=Path,required=True,help='JSON with title, values, points, bounds [west,south,east,north] and labelMode (auto/none).')
             command.add_argument('--output',type=Path,required=True)
     args=parser.parse_args(argv)
     try:
@@ -61,7 +61,9 @@ def main(argv=None):
             if target.exists() or target.suffix.lower() not in ('.png','.svg'):raise ValueError('Informe saída SVG/PNG nova, sem sobrescrever arquivo.')
             if source.stat().st_size>5_000_000:raise ValueError('Dados de sobreposição excedem limite5MB.')
             spec=json.loads(source.read_text('utf8'))
-            if set(spec)-{'title','values','points','bounds','numberPoints'}:raise ValueError('Campos de render não suportados.')
+            if set(spec)-{'title','values','points','bounds','numberPoints','labelMode'}:raise ValueError('Campos de render não suportados.')
+            label_mode=spec.get('labelMode','auto')
+            if label_mode not in ('auto','none'):raise ValueError('labelMode deve ser auto ou none.')
             bounds=spec.get('bounds')
             if bounds is not None and (
                 not isinstance(bounds,list) or len(bounds)!=4
@@ -83,13 +85,17 @@ def main(argv=None):
                 for field,bound in (('latitude',90),('longitude',180)):
                     value=point[field]
                     if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or abs(value)>bound:raise ValueError('GPS de sobreposição inválido.')
-            svg,_=render_svg(str(spec.get('title') or base['data']['title']),base['data']['regions'],values=numbers,points=points,country_crop=args.key.startswith('country-'),attribution=base['data']['attribution'],bounds=bounds,number_points=number_points)
+            svg,projection=render_svg(str(spec.get('title') or base['data']['title']),base['data']['regions'],values=numbers,points=points,country_crop=args.key.startswith('country-'),attribution=base['data']['attribution'],bounds=bounds,number_points=number_points,label_mode=label_mode)
             target.parent.mkdir(parents=True,exist_ok=True)
             if target.suffix.lower()=='.svg':target.write_text(svg,encoding='utf8',newline='\n')
             else:
                 import fitz
                 with fitz.open(stream=svg.encode('utf8'),filetype='svg') as document:document[0].get_pixmap(alpha=False).save(target)
-            result={'path':str(target),'key':args.key,'regionsWithValues':len(numbers),'gpsPoints':len(points),'customerData':True,'cacheHit':base['cacheHit']}
+            visible=set(projection['visibleRegionLabels'])
+            names={r['code']:r['name'] for r in base['data']['regions'] if r['code'] in numbers}
+            legend=[{'code':code,'name':names[code],'value':value,'labelVisible':code in visible}
+                    for code,value in sorted(numbers.items(),key=lambda row:(-row[1], row[0]))]
+            result={'path':str(target),'key':args.key,'regionsWithValues':len(numbers),'gpsPoints':len(points),'customerData':True,'cacheHit':base['cacheHit'],'regionLegend':legend}
         print(json.dumps({'ok':True,'result':result},ensure_ascii=False));return 0
     except (OSError,ValueError,KeyError,TypeError,ImportError,RuntimeError,GeographyUnavailable) as exc:
         print(json.dumps({'ok':False,'status':'unavailable' if isinstance(exc,GeographyUnavailable) else 'invalid','error':str(exc)},ensure_ascii=False));return 1

@@ -1,3 +1,9 @@
+## 26.11.22a1 — Rótulos cartográficos sem sobreposição
+
+O exportador prioriza regiões com dados e tenta nome, sigla e omissão, nessa
+ordem. A legenda estruturada preserva a consulta inteira. Enquadramento e
+rótulos são independentes; o cache cartográfico público não recebe dados.
+
 ## 08/12/2026 — Versão coerente do pacote e prompt
 
 Metadados npm, lock, release e prompt alinhados à versão CES26.11.22a0
