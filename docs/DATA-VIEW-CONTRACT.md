@@ -84,3 +84,32 @@ As20 visões: table, pie, donut, bar, column, stacked-bar, stacked-column,
 line, area, combo, scatter, histogram, org, timeline, calendar, gauge,
 candlestick, sankey, treemap e bubble. Compatibilidade depende dos tipos e
 da estrutura real dos dados, sem inferir resultados inexistentes.
+
+## Pulso de Uso e adaptador CAW
+
+O host fornece período, métrica, unidade e cobertura. Para uma contagem medida
+sem eventos, envie `0`. Para medição indisponível, envie `null`. Com cobertura
+parcial, preserve a contagem observada, inclusive zero, e marque o período como
+“parcial” na categoria exibida no gráfico e na tabela. Informe no subtítulo do
+host quais fontes ou intervalos faltaram. Sem contagem observada, mantenha
+`null`. O CCR não estima totais.
+
+```js
+const usage = {
+  columns: [{label: 'Período', type: 'string'}, {label: 'Eventos', type: 'number'}],
+  rows: [['Dia 1', 0], ['Dia 2 (indisponível)', null], ['Dia 3 (parcial)', 4]],
+};
+const view = renderer.render(usage, mount, null, {
+  allowedViews: ['table', 'column'],
+  formatters: {1: value => value === null ? 'Indisponível' : String(value)},
+});
+```
+
+O formatador altera apenas a apresentação na tabela. A exportação e o gráfico
+recebem os valores originais. O adaptador CAW pode acrescentar `rowKey` com ID
+estável do período e `actionColumns` para detalhamento autorizado pela sessão.
+Ao mudar de sessão, descarte a visualização com `view.dispose()`. Anexos de
+mídia seguem pelo renderer de conversa com autorização de recurso pelo host.
+O teste em `tests/unit/data-view.test.mjs` usa um substituto local do SDK
+para conferir os dados enviados ao gráfico. O aceite visual e a validação
+da sessão real pertencem ao consumidor.

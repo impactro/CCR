@@ -138,3 +138,26 @@ test('row icons preserve accessible labels and cell classes follow rows after so
  assert.ok(mount.querySelector('td.state-003'));click(mount,'Código');await view.ready;assert.equal(mount.querySelector('tbody td').className,'state-001');
  assert.equal(mount.querySelector('.data-header').hidden,true);view.dispose();
 });
+
+test('usage adapter preserves measured zero, missing values and partial coverage across views',async()=>{
+ const usage={columns:[{label:'Período',type:'string'},{label:'Eventos',type:'number'}],
+  rows:[['Dia 1',0],['Dia 2 (indisponível)',null],['Dia 3 (parcial)',4]]};
+ const sent=[],f=fixture({exportData:payload=>sent.push(payload)});
+ const options={formatters:{1:value=>value===null?'Indisponível':String(value)},exportFormats:['xlsx']};
+ const table=f.renderer.render(usage,f.mount,null,options);
+ await table.ready;
+ assert.deepEqual([...f.mount.querySelectorAll('tbody tr')].map(row=>row.cells[1].textContent),['0','Indisponível','4']);
+ assert.match(f.mount.textContent,/Dia 3 \(parcial\)/);
+ click(f.mount,'Excel');await Promise.resolve();
+ assert.deepEqual(sent[0].data.rows,usage.rows);
+ table.dispose();
+ const google=googleFixture(f.document);
+ google.visualization.ColumnChart=google.visualization.Table;
+ f.dom.window.google=google;
+ const renderer=createRichDataRenderer({document:f.document,loadCharts:()=>{}});
+ const chart=renderer.render(usage,f.mount,null,{...options,initialView:'column'});
+ await chart.ready;
+ assert.equal(chart.view,'column');
+ assert.deepEqual(chart.chart.data.rows,usage.rows);
+ chart.dispose();f.dom.window.close();
+});
